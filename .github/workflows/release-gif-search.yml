@@ -1,0 +1,58 @@
+name: Release GIF Search
+
+on:
+  push:
+    tags: ["gif-search-v[0-9]+.[0-9]+.[0-9]+"]
+
+permissions: {}
+
+concurrency:
+  group: release-${{ github.ref }}
+  cancel-in-progress: false
+
+jobs:
+  release:
+    name: Build and publish
+    runs-on: macos-15
+    timeout-minutes: 15
+    permissions:
+      contents: write
+    steps:
+      - name: Validate version
+        id: version
+        run: |
+          version="${GITHUB_REF_NAME#gif-search-v}"
+          if [[ ! "$version" =~ ^(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)$ ]]; then
+            echo "::error::Tag $GITHUB_REF_NAME must match gif-search-vX.Y.Z without leading zeros."
+            exit 1
+          fi
+          echo "version=$version" >> "$GITHUB_OUTPUT"
+
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Build and self-test
+        env:
+          VERSION: ${{ steps.version.outputs.version }}
+        run: ./package.sh "$VERSION"
+
+      - name: Verify checksum
+        working-directory: dist
+        env:
+          VERSION: ${{ steps.version.outputs.version }}
+        run: shasum -a 256 -c "gif-search-v$VERSION-macos-arm64.zip.sha256"
+
+      - name: Publish release
+        env:
+          GH_TOKEN: ${{ github.token }}
+          VERSION: ${{ steps.version.outputs.version }}
+        run: |
+          archive="gif-search-v$VERSION-macos-arm64.zip"
+          gh release create "$GITHUB_REF_NAME" \
+            "dist/$archive" \
+            "dist/$archive.sha256" \
+            --repo "$GITHUB_REPOSITORY" \
+            --verify-tag \
+            --title "GIF Search $VERSION" \
+            --notes "Download GIF Search for Macs with Apple silicon. To check the download, save both files in one folder and run \`shasum -a 256 -c $archive.sha256\` there."

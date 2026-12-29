@@ -460,6 +460,7 @@ final class Picker: NSObject, NSApplicationDelegate, NSTextFieldDelegate {
     }
 
     func applicationShouldHandleReopen(_ sender: NSApplication, hasVisibleWindows: Bool) -> Bool {
+        center()
         reloadTheme()
         return true
     }
@@ -821,13 +822,35 @@ final class Picker: NSObject, NSApplicationDelegate, NSTextFieldDelegate {
     }
 
     private func center() {
+        let screens = NSScreen.screens
+        if let primary = screens.first,
+           let launcher = NSRunningApplication.runningApplications(withBundleIdentifier: "anomaly.switchblade").first,
+           let windows = CGWindowListCopyWindowInfo(.optionAll, kCGNullWindowID) as? [[String: Any]] {
+            let scales: [CGFloat] = [0.9, 1, 1.15, 1.3]
+            for info in windows {
+                guard info[kCGWindowOwnerPID as String] as? pid_t == launcher.processIdentifier,
+                      info[kCGWindowLayer as String] as? Int == NSWindow.Level.statusBar.rawValue,
+                      let bounds = info[kCGWindowBounds as String] as? [String: Any],
+                      let panel = CGRect(dictionaryRepresentation: bounds as CFDictionary),
+                      let scale = scales.first(where: { (Self.size.width * $0).rounded() == panel.width }),
+                      panel.height > 0, panel.height <= (Self.size.height * scale).rounded()
+                else { continue }
+                let top = primary.frame.maxY - panel.minY
+                let midpoint = NSPoint(x: panel.midX, y: top - panel.height / 2)
+                guard screens.contains(where: { $0.frame.contains(midpoint) }) else { continue }
+                window.setFrameTopLeftPoint(NSPoint(x: (panel.midX - Self.size.width / 2).rounded(), y: top))
+                return
+            }
+        }
+
         let mouse = NSEvent.mouseLocation
-        let screen = NSScreen.screens.first { $0.frame.contains(mouse) } ?? NSScreen.main
+        let screen = screens.first { $0.frame.contains(mouse) } ?? NSScreen.main
         guard let area = screen?.visibleFrame else { return window.center() }
-        window.setFrame(NSRect(
-            x: area.midX - Self.size.width / 2,
-            y: area.midY - Self.size.height / 2 + area.height * 0.06,
-            width: Self.size.width, height: Self.size.height), display: true)
+        let freeWidth = max(0, area.width - Self.size.width)
+        let freeHeight = max(0, area.height - Self.size.height)
+        window.setFrameTopLeftPoint(NSPoint(
+            x: area.minX + (freeWidth / 2).rounded(),
+            y: area.maxY - min(freeHeight * 0.40, area.height * 0.22).rounded()))
     }
 
     // The menu is not visible, but the field needs it for the editing shortcuts.

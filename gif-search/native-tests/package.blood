@@ -1,0 +1,8 @@
+Package {
+    name: "gif-test"
+    caps: [.Fs, .Env]
+    deps: [
+        Dep { name: "plugin" }
+        Dep { name: "plugin.host" }
+    ]
+}

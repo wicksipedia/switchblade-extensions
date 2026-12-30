@@ -18,7 +18,23 @@ If an app only pastes the first frame, try pasting the link.
 
 The picker opens a native macOS window and reads Switchblade’s appearance, glass and accent settings. It sends searches to Tenor and downloads previews from media.tenor.com. It needs no API key, but changes to Tenor’s search pages could break it. [Raycast’s GIF Search](https://www.raycast.com/josephschmitt/gif-search) inspired this extension.
 
-### Install
+### Try the Blood plugin in Switchblade Dev
+
+The experimental plugin runs in Switchblade’s own grid. Press **⌘K**, choose **GIF Settings** and select **Tenor** or **GIPHY**. The plugin saves your choice locally. It sends your query to the selected provider and downloads GIFs from that provider’s media host. Both providers use public search pages, so markup changes can break results.
+
+This version requires the image support on the `feature/extension-gif-grid` branch of the Switchblade fork. With both repositories checked out side by side, Blood 0.0.26 and `wasm-ld` on your path, run these commands from the extensions repository on macOS.
+
+```sh
+export SWITCHBLADE_BLOOD="$HOME/.blood/toolchains/v0.0.26/blood"
+(cd ../switchblade && scripts/build.sh --dev --unsigned && codesign --force --sign - ".build/Switchblade Dev.app")
+./gif-search/test-native.sh
+./gif-search/native/try.command --setup
+./gif-search/native/try.command
+```
+
+Press Return on **Search GIFs**. After copying a GIF, use **Control-Option-Space** to reopen the development launcher and select it in **Clipboard History**. The development profile stores its own settings and clipboard history in `~/.switchblade-gif-plugin`. Quit Switchblade Dev when you finish testing.
+
+### Install the released macOS picker
 
 Use a Mac with Apple silicon and macOS 15 or later. Install Switchblade in `/Applications` and close any running GIF picker before updating.
 

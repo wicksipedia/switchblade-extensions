@@ -1,0 +1,20 @@
+schema = 2
+abi = 1
+slug = "gif-search"
+title = "GIF Search"
+version = "0.1.0"
+icon = "photo.fill"
+tint = "accent"
+wasm = "plugin.wasm"
+
+[capabilities]
+http = ["tenor.com", "media.tenor.com", "giphy.com", "media.giphy.com"]
+store = true
+clipboard = "write"
+notify = true
+
+[[commands]]
+name = "search"
+title = "Search GIFs"
+mode = "view"
+keywords = ["gif", "tenor", "giphy", "reaction", "animated"]

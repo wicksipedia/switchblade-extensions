@@ -1,0 +1,88 @@
+namespace gif_test
+
+priv struct Boom { why: str }
+
+priv fn boom(why: str) -> Boom {
+    assert why == ""
+    Boom { why: why.clone() }
+}
+
+priv fn turn() -> plugin.host.TurnInput { plugin.host.TurnInput { now_ms: 1_000, mono_ms: 500 } }
+
+priv fn done(id: plugin.ReqId, status: u16, body: Vec<u8>) -> plugin.Event {
+    .HttpDone { id, result: .Ok(plugin.HttpResponse { status, body: body.clone() }) }
+}
+
+priv fn sent(o: plugin.host.TurnOutcome) -> (plugin.ReqId, str) fails { Boom } {
+    for e in o.effects { if e is .HttpSend(r) { return (r.req_id, r.url.clone()) } }
+    fail boom("no request sent")
+}
+
+priv fn send(mut inst: plugin.host.PluginInstance, ev: plugin.Event) -> plugin.host.TurnOutcome needs { plugin.host.Entropy } fails { Boom } {
+    match inst.send_event(ev, turn()) { .Ok(o) => o, .Err(t) => fail boom("trap ${t.reason} ${t.fuel_used}") }
+}
+
+priv fn view(mut inst: plugin.host.PluginInstance) -> plugin.GridView fails { Boom } {
+    match inst.render_view(plugin.SLOT_MAIN, 1_000) {
+        .Ok(v) => match v { .Grid(l) => l.clone(), _ => fail boom("expected grid") },
+        .Err(t) => fail boom("view trap ${t.reason}"),
+    }
+}
+
+priv fn stream(mut inst: plugin.host.PluginInstance, id: plugin.ReqId, html: Vec<u8>, size: u64) needs { plugin.host.Entropy } fails { Boom } {
+    send(mut inst, .HttpHead { id, status: 200, headers: [] })?
+    let at: u64 = 0
+    while at < html.len() {
+        let end = std.num.min(at + size, html.len())
+        send(mut inst, .Chunk { id, bytes: html[at..end].to_vec() })?
+        at = end
+    }
+    let _ = send(mut inst, .HttpDone { id, result: .Ok(plugin.HttpResponse { status: 200, streamed: true }) })?
+}
+
+test "Search GIFs switches sources and copies a selected image or link" {
+    provide { std.sys.Host, plugin.host.Entropy.Deterministic } {
+        let wasm = std.sys.Fs.read("plugin.wasm")?
+
+        let ctx = plugin.InitContext { trigger: .Command { name: "search", arg: "" }, plugin: plugin.Info { slug: "gif-search", version: "0.1.0" }, now_ms: 1_000, mono_ms: 500 }
+        let grants = plugin.Grants { store: true, http: ["tenor.com", "media.tenor.com", "giphy.com", "media.giphy.com"], clipboard: .Write, notify: true, open_schemes: ["https://"] }
+        let (inst, first) = match plugin.host.PluginInstance.spawn(wasm, grants, plugin.host.Config {}, plugin.host.PluginKv.new(), plugin.host.PluginKv.new(), ctx, turn()) {
+            .Ok(p) => p, .Err(t) => fail boom("spawn ${t.reason}") }
+        assert first.effects.is_empty()
+        assert view(mut inst)?.empty is .Some(_)
+        for source in ["Tenor", "GIPHY"] {
+            if source == "GIPHY" {
+                send(mut inst, .Action { id: "settings", item_id: "" })?
+                send(mut inst, .Action { id: "source", item_id: "GIPHY" })?
+            }
+            send(mut inst, .Query { text: "partial", composing: false })?
+            send(mut inst, .Query { text: "happy", composing: false })?
+            let timers = inst.drain_due_timers(900)
+            assert timers.len() == 1
+            let (id, url) = sent(send(mut inst, .Tick { id: timers[0].0, dt_ms: 400, now_ms: 1400, mono_ms: 900 })?)?
+            assert url == (if source == "Tenor" { "https://tenor.com/search/happy-gifs" } else { "https://giphy.com/search/happy" })
+            let html = ""
+            for i in 0..14 {
+                if source == "Tenor" {
+                    html.push("<img src=\"https://media.tenor.com/a$i/test.gif\">")
+                } else {
+                    html.push("<img src=\"https://media1.giphy.com/media/test$i/giphy.gif\">")
+                }
+            }
+            let input = std.bytes.of_str(html)
+            stream(mut inst, id, input, 37)?
+            let v = view(mut inst)?
+            assert v.error == ""
+            assert v.items.len() == 12
+            let first = v.items[0].id.clone()
+            let raw = std.text.parse_u64(first)?
+            send(mut inst, done(plugin.ReqId { raw }, 200, []))?
+            assert view(mut inst)?.items[0].icon == "image:$first"
+            let c = send(mut inst, .Action { id: "copy", item_id: first.clone() })?
+            assert c.effects[0] is .ClipWrite { clip, .. } && clip.image == raw
+            let link = send(mut inst, .Action { id: "link", item_id: first.clone() })?
+            let expected = if source == "Tenor" { "https://media.tenor.com/a0/test.gif" } else { "https://media.giphy.com/media/test0/200.gif" }
+            assert link.effects[0] is .ClipWrite { clip, .. } && clip.text == expected
+        }
+    }
+}

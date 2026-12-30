@@ -1,0 +1,21 @@
+#!/bin/bash
+set -euo pipefail
+umask 077
+cd "$(dirname "$0")"
+core="${SWITCHBLADE_SOURCE:-$(cd ../../../switchblade && pwd)}"
+export SWITCHBLADE_HOME="$HOME/.switchblade-gif-plugin"
+export SWITCHBLADE_CONTROL_SOCK="$SWITCHBLADE_HOME/control.sock"
+bin="$core/.build/Switchblade Dev.app/Contents/MacOS/switchblade-dev"
+if [[ "${1:-}" == --setup ]]; then
+    mkdir -p "$SWITCHBLADE_HOME"/{config,share,cache}
+    if [[ ! -f "$SWITCHBLADE_HOME/config/overrides.tsv" ]]; then
+        "$bin" config set appearance system
+        "$bin" config set accent copper
+        "$bin" config set glass.preset dusk
+    fi
+    "$bin" ext validate "$PWD"
+    "$bin" ext install "$PWD" --yes
+    "$bin" ext list | grep gif-search
+    exit 0
+fi
+exec "$bin" --dev --hotkey ctrl+opt+space --show --socket "$SWITCHBLADE_CONTROL_SOCK" 'switchblade-dev://search?q=Search%20GIFs'

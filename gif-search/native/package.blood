@@ -1,0 +1,5 @@
+Package {
+    name: "gif-search"
+    caps: []
+    deps: [Dep { name: "plugin" }]
+}

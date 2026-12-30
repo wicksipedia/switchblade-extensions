@@ -1,6 +1,8 @@
 # Switchblade extensions
 
-Search GIFs opens the AppKit picker in `gif-search/Picker.swift`. The installer in `gif-search/Install.command` generates the command manifest. The picker reads Switchblade’s appearance settings itself.
+The Blood plugin lives in `gif-search/native/`. Run `./gif-search/test-native.sh` against the sibling Switchblade fork to build and test it. The development launcher uses an isolated profile. Keep the provider logic in the plugin.
+
+The released version of Search GIFs opens the AppKit picker in `gif-search/Picker.swift`. The installer in `gif-search/Install.command` generates the command manifest. The picker reads Switchblade’s appearance settings itself.
 
 ## Match the launcher
 

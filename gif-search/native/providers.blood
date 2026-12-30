@@ -1,0 +1,68 @@
+namespace gif_search
+
+pub struct Gif {
+    pub url: str
+    pub title: str
+}
+
+pub fn search_url(source: str, query: str) -> str {
+    let slug = std.bytes.Bytes.with_capacity(query.len())
+    let dash = false
+    let text = std.text.lower(std.text.replace(query, "’", ""))
+    for i: u64 in 0..text.len() {
+        let b = text.byte(i)
+        if b == 39 { continue }
+        if b < 128 && !std.text.is_ascii_alnum(b) {
+            dash = slug.len() > 0
+            continue
+        }
+        if dash { slug.push_byte(45); dash = false }
+        slug.push_byte(b)
+    }
+    if slug.len() == 0 { return "" }
+    let url = if source == "GIPHY" { "https://giphy.com/search/" } else { "https://tenor.com/search/" }
+    std.url.encode_component(mut url, std.text.from_utf8_lossy(slug.view_of()))
+    if source == "Tenor" { url.push("-gifs") }
+    url
+}
+
+priv fn media_segment(s: str) -> bool {
+    if s.is_empty() || s.len() > 255 { return false }
+    for i: u64 in 0..s.len() {
+        let b = s.byte(i)
+        if !std.text.is_ascii_alnum(b) && b != '-' && b != '_' { return false }
+    }
+    true
+}
+
+pub fn parse_gifs(source: str, body: str) -> Vec<Gif> {
+    let gifs: Vec<Gif> = []
+    let pos: u64 = 0
+    let giphy = source == "GIPHY"
+    let marker = if giphy { "/giphy.gif" } else { "<img src=\"https://media.tenor.com/" }
+    while gifs.len() < 12 {
+        let start = (try std.text.find_from(body, marker, pos)).ok() ?? break
+        pos = start + marker.len()
+        let url = ""
+        let title = source.clone()
+        if giphy {
+            let i = start
+            while i > 0 && start - i < 64 && std.text.is_ascii_alnum(body.byte(i - 1)) { i -= 1 }
+            if i == 0 || i == start || body.byte(i - 1) != '/' { continue }
+            let id = body[i..start]
+            url = "https://media.giphy.com/media/$id/200.gif"
+        } else {
+            let end = (try std.text.find_from(body, "\"", pos)).ok() ?? break
+            let path = body[pos..end]
+            if !path.ends_with(".gif") { continue }
+            let parts = (try std.text.split_once(path[0..(path.len() - 4)], "/")).ok() ?? continue
+            if !media_segment(parts.before) || !media_segment(parts.after) { continue }
+            url = "https://media.tenor.com/$path"
+            title = std.text.replace(parts.after, "-", " ")
+        }
+        let seen = false
+        for gif in gifs { if gif.url == url { seen = true; break } }
+        if !seen { gifs.push(Gif { url, title }) }
+    }
+    gifs
+}

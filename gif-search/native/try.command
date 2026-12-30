@@ -18,4 +18,4 @@ if [[ "${1:-}" == --setup ]]; then
     "$bin" ext list | grep gif-search
     exit 0
 fi
-exec "$bin" --dev --hotkey ctrl+opt+space --show --socket "$SWITCHBLADE_CONTROL_SOCK" 'switchblade-dev://search?q=Search%20GIFs'
+exec "$bin" --dev --hotkey ctrl+opt+space --show 'switchblade-dev://search?q=Search%20GIFs'

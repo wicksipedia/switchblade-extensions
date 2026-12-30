@@ -15,6 +15,17 @@ if [[ "${1:-}" == --setup ]]; then
     fi
     "$bin" ext validate "$PWD"
     "$bin" ext install "$PWD" --yes
+    helper="$HOME/Applications/GIFSearch.app"
+    overrides="$SWITCHBLADE_HOME/config/overrides.tsv"
+    if [[ $(plutil -extract CFBundleIdentifier raw "$helper/Contents/Info.plist" 2>/dev/null || true) == local.switchblade.gifsearch ]]; then
+        hidden=$'X\t'"app:$helper"
+        if ! grep -Fqx "$hidden" "$overrides"; then
+            printf '%s\n' "$hidden" >> "$overrides"
+        fi
+    fi
+    if ! awk -F '\t' '$1 == "A" && ($2 == "gif" || $3 == "ext:gif-search/search") { found=1 } END { exit !found }' "$overrides"; then
+        printf 'A\tgif\text:gif-search/search\n' >> "$overrides"
+    fi
     "$bin" ext list | grep gif-search
     exit 0
 fi

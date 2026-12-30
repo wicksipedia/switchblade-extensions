@@ -7,7 +7,9 @@ pub struct Preview {
 }
 
 pub struct State {
-    pub source: str = "Tenor"
+    pub source: str = ""
+    pub can_copy_gif: bool = false
+    pub query_changed: bool = false
     pub settings: bool = false
     pub query: str = ""
     pub timer: Option<plugin.TimerId> = .None
@@ -15,6 +17,12 @@ pub struct State {
     pub body: Vec<u8> = []
     pub previews: Vec<Preview> = []
     pub error: str = ""
+}
+
+pub fn init(ctx: plugin.InitContext) -> State needs { plugin.Http, plugin.Timer, plugin.Store, plugin.Clipboard, plugin.Notify, plugin.Shell } {
+    let state = State { can_copy_gif: ctx.env.platform is .MacOS }
+    on(mut state, .Launch { trigger: ctx.trigger.clone(), selection: ctx.selection.clone(), now_ms: ctx.now_ms })
+    state
 }
 
 priv fn schedule(mut s: State, query: str) needs { plugin.Timer, plugin.Http } {
@@ -29,7 +37,8 @@ priv fn schedule(mut s: State, query: str) needs { plugin.Timer, plugin.Http } {
     s.body = []
     s.error = ""
     s.query = std.text.trim(query)
-    if s.query.is_empty() { return }
+    s.query_changed = s.settings
+    if s.settings || s.source.is_empty() || s.query.is_empty() { return }
     match try plugin.Timer.after(300) {
         .Ok(id) => s.timer = .Some(id),
         .Err(err) => s.error = err.message("Could not schedule the search."),
@@ -71,7 +80,8 @@ priv fn finish_preview(mut s: State, id: plugin.ReqId, ok: bool) {
     }
 }
 
-priv fn copy_gif(mut s: State, item_id: str, link: bool) needs { plugin.Clipboard, plugin.Notify, plugin.Shell } {
+priv fn copy_gif(s: State, item_id: str, link: bool) needs { plugin.Clipboard, plugin.Notify, plugin.Shell } {
+    if !link && !s.can_copy_gif { return }
     for preview in s.previews {
         if item_id != "${preview.id.raw}" { continue }
         if !link && !preview.ready {
@@ -84,7 +94,7 @@ priv fn copy_gif(mut s: State, item_id: str, link: bool) needs { plugin.Clipboar
                 if link { plugin.Notify.toast("Copied GIF link") }
                 plugin.Shell.close()
             }
-            .Err(err) => s.error = err.message("Could not copy the GIF."),
+            .Err(err) => plugin.Notify.toast(err.message("Could not copy to the clipboard.")),
         }
         return
     }
@@ -93,12 +103,17 @@ priv fn copy_gif(mut s: State, item_id: str, link: bool) needs { plugin.Clipboar
 pub fn on(mut s: State, ev: plugin.Event) needs { plugin.Http, plugin.Timer, plugin.Store, plugin.Clipboard, plugin.Notify, plugin.Shell } {
     match ev {
         .Launch { trigger, .. } => {
-            if (try plugin.Store.get_text("source")) is .Ok(.Some(source)) && source == "GIPHY" { s.source = "GIPHY" }
+            s.source = match try plugin.Store.get_text("source") {
+                .Ok(.None) => "Tenor",
+                .Ok(.Some(source)) => if source == "Tenor" || source == "GIPHY" { source.clone() } else { "" },
+                .Err(_) => "",
+            }
+            s.settings = s.source.is_empty()
             let query = match trigger { .Command { arg, .. } => arg.clone(), _ => "" }
             schedule(mut s, query)
         }
         .Query { text, composing } => {
-            if !composing && !s.settings { schedule(mut s, text) }
+            if !composing { schedule(mut s, text) }
         }
         .Tick { id, .. } => if s.timer == .Some(id) { search(mut s) }
         .Chunk { id, bytes } => if s.search == .Some(id) && s.body.len() < 112_640 {
@@ -127,20 +142,24 @@ pub fn on(mut s: State, ev: plugin.Event) needs { plugin.Http, plugin.Timer, plu
             if id == "settings" {
                 s.settings = true
             } else if id == "source" && (item_id == "Tenor" || item_id == "GIPHY") {
-                match try plugin.Store.set_text("source", item_id) {
-                    .Ok(_) => {
-                        s.source = item_id.clone()
-                        s.settings = false
-                        let query = s.query.clone()
-                        schedule(mut s, query)
-                    }
-                    .Err(err) => plugin.Notify.toast(err.message("Could not save the source.")),
+                if (try plugin.Store.set_text("source", item_id)) is .Err(_) {
+                    plugin.Notify.toast("Could not save the source. Using $item_id for this session only.")
                 }
+                s.source = item_id.clone()
+                s.settings = false
+                let query = s.query.clone()
+                schedule(mut s, query)
             } else if id == "copy" || id == "link" {
-                copy_gif(mut s, item_id, id == "link")
+                copy_gif(s, item_id, id == "link")
             }
         }
-        .Back => s.settings = false,
+        .Back => if s.settings && !s.source.is_empty() {
+            s.settings = false
+            if s.query_changed {
+                let query = s.query.clone()
+                schedule(mut s, query)
+            }
+        }
         .Refresh { .. } => {
             let query = s.query.clone()
             schedule(mut s, query)
@@ -152,20 +171,25 @@ pub fn on(mut s: State, ev: plugin.Event) needs { plugin.Http, plugin.Timer, plu
 pub fn draw(s: State) -> plugin.View {
     if s.settings {
         let sources: Vec<plugin.ListItem> = []
+        let warning = if s.source.is_empty() { "Could not read the saved source. Choose one to search." } else { "" }
         for source in ["Tenor", "GIPHY"] {
-            sources.push(plugin.item(source, source, icon: "photo", accessory: if source == s.source { "Current source" } else { "" },
+            sources.push(plugin.item(source, source, icon: "photo", subtitle: warning.clone(),
+                accessory: if source == s.source { "Current source" } else { "" },
                 actions: [plugin.action("source", "Use $source")]))
         }
-        return plugin.list(placeholder: "Choose a GIF source", can_go_back: true,
+        return plugin.list(placeholder: "Choose a GIF source", can_go_back: !s.source.is_empty(),
             sections: [plugin.section("GIF source", sources)])
     }
     let items: Vec<plugin.GridItem> = []
     let loading = s.timer is .Some(_) || s.search is .Some(_)
     for preview in s.previews {
         if !preview.ready { loading = true }
+        let actions: Vec<plugin.Action> = []
+        if s.can_copy_gif { actions.push(plugin.action("copy", "Copy GIF", icon: "doc.on.doc")) }
+        actions.push(plugin.action("link", "Copy Link", icon: "link", shortcut: if s.can_copy_gif { "⌘↵" } else { "" }))
         items.push(plugin.grid_item("${preview.id.raw}", title: preview.gif.title.clone(),
             icon: if preview.ready { "image:${preview.id.raw}" } else { "photo" },
-            actions: [plugin.action("copy", "Copy GIF", icon: "doc.on.doc"), plugin.action("link", "Copy Link", icon: "link", shortcut: "⌘↵")]))
+            actions: actions))
     }
     let empty = if loading {
         plugin.empty("Searching ${s.source}…", icon: "photo")

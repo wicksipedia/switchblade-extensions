@@ -20,7 +20,7 @@ The picker opens a native macOS window and reads Switchblade’s appearance, gla
 
 ### Try the Blood plugin in Switchblade Dev
 
-The experimental plugin runs in Switchblade’s own grid. Press **⌘K**, choose **GIF Settings** and select **Tenor** or **GIPHY**. The plugin saves your choice locally. It sends your query to the selected provider and downloads GIFs from that provider’s media host. Both providers use public search pages, so markup changes can break results.
+The experimental plugin runs in Switchblade’s own grid. On macOS, Return copies the animated GIF and Command-Return copies its link. On Linux and Windows, Return copies the link. Press **⌘K**, choose **GIF Settings** and select **Tenor** or **GIPHY**. The plugin saves your choice locally. It sends your query to the selected provider and downloads GIFs from that provider’s media host. Both providers use public search pages, so markup changes can break results.
 
 This version requires the image support on the `feature/extension-gif-grid` branch of the Switchblade fork. With both repositories checked out side by side, Blood 0.0.26 and `wasm-ld` on your path, run these commands from the extensions repository on macOS.
 

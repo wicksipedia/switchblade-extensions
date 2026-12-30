@@ -81,6 +81,13 @@ test "Search GIFs switches sources and copies a selected image or link" {
             assert v.items.len() == 12
             assert v.items[0].actions[0].id == "copy"
             assert v.items[0].actions[1].id == "link"
+            let second = v.items[1].id.clone()
+            send(mut inst, done(plugin.ReqId { raw: std.text.parse_u64(second)? }, 200, []))?
+            let staggered = view(mut inst)?
+            assert v.loading && staggered.loading
+            assert v.items[1].icon == "image:0"
+            assert staggered.items[1].icon == "image:$second"
+            assert staggered.items[0].icon == "image:0"
             let first = v.items[0].id.clone()
             let raw = std.text.parse_u64(first)?
             send(mut inst, done(plugin.ReqId { raw }, 200, []))?
@@ -166,6 +173,6 @@ test "Return after switching to GIPHY searches Headboom without reopening settin
         assert send(mut inst, .Action { id: pending, item_id: "" })?.effects.is_empty()
         stream(mut inst, id, std.bytes.of_str("<img src=\"https://media1.giphy.com/media/test1/giphy.gif\">"), 37)?
         let result = view(mut inst)?.items[0]
-        assert result.actions[0].id == "copy" && result.icon == "image:${result.id}"
+        assert result.actions[0].id == "copy" && result.icon == "image:0"
     }
 }

@@ -7,6 +7,10 @@ export SWITCHBLADE_HOME="$HOME/.switchblade-gif-plugin"
 export SWITCHBLADE_CONTROL_SOCK="$SWITCHBLADE_HOME/control.sock"
 bin="$core/.build/Switchblade Dev.app/Contents/MacOS/switchblade-dev"
 if [[ "${1:-}" == --setup ]]; then
+    if [[ -S "$SWITCHBLADE_CONTROL_SOCK" ]]; then
+        echo "Quit Switchblade Dev before setting up Search GIFs." >&2
+        exit 1
+    fi
     mkdir -p "$SWITCHBLADE_HOME"/{config,share,cache}
     if [[ ! -f "$SWITCHBLADE_HOME/config/overrides.tsv" ]]; then
         "$bin" config set appearance system
@@ -23,7 +27,10 @@ if [[ "${1:-}" == --setup ]]; then
             printf '%s\n' "$hidden" >> "$overrides"
         fi
     fi
-    if ! awk -F '\t' '$1 == "A" && ($2 == "gif" || $3 == "ext:gif-search/search") { found=1 } END { exit !found }' "$overrides"; then
+    if ! awk -F '\t' '$1 == "A" {
+        gsub(/^[[:space:]]+|[[:space:]]+$/, "", $2)
+        if (tolower($2) == "gif" || $3 == "ext:gif-search/search") found=1
+    } END { exit !found }' "$overrides"; then
         printf 'A\tgif\text:gif-search/search\n' >> "$overrides"
     fi
     "$bin" ext list | grep gif-search

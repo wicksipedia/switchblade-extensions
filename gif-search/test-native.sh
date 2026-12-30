@@ -2,6 +2,7 @@
 set -euo pipefail
 cd "$(dirname "$0")"
 ROOT="${SWITCHBLADE_SOURCE:-$(cd ../../switchblade && pwd)}"
+python3 native-tests/setup.py
 source "$ROOT/scripts/toolchain.sh"
 ensure_std_store
 bash "$ROOT/scripts/build-plugin.sh" native

@@ -192,7 +192,7 @@ pub fn draw(s: State) -> plugin.View {
         if s.can_copy_gif { actions.push(plugin.action("copy", "Copy GIF", icon: "doc.on.doc")) }
         actions.push(plugin.action("link", "Copy Link", icon: "link", shortcut: if s.can_copy_gif { "⌘↵" } else { "" }))
         items.push(plugin.grid_item("${preview.id.raw}", title: preview.gif.title.clone(),
-            icon: "image:${preview.id.raw}",
+            icon: if preview.ready { "image:${preview.id.raw}" } else { "image:0" },
             actions: actions))
     }
     let empty = if loading {

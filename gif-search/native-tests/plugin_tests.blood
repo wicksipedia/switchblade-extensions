@@ -149,3 +149,23 @@ test "Linux and Windows only offer links and clipboard failures are visible" {
         }
     }
 }
+
+test "Return after switching to GIPHY searches Headboom without reopening settings" {
+    provide { std.sys.Host, plugin.host.Entropy.Deterministic } {
+        let inst = spawn(std.sys.Fs.read("plugin.wasm")?, plugin.host.PluginKv.new(), "", .MacOS, .Write)?
+        send(mut inst, .Action { id: "settings", item_id: "" })?
+        send(mut inst, .Action { id: "source", item_id: "GIPHY" })?
+        send(mut inst, .Query { text: "Headboom", composing: false })?
+        let primary = view(mut inst)?.actions[0].id.clone()
+        let started = send(mut inst, .Action { id: primary, item_id: "" })?
+        assert view(mut inst)?.loading
+        let (id, url) = sent(started)?
+        assert url == "https://giphy.com/search/headboom"
+        assert inst.drain_due_timers(900).is_empty()
+        let pending = view(mut inst)?.actions[0].id.clone()
+        assert send(mut inst, .Action { id: pending, item_id: "" })?.effects.is_empty()
+        stream(mut inst, id, std.bytes.of_str("<img src=\"https://media1.giphy.com/media/test1/giphy.gif\">"), 37)?
+        let result = view(mut inst)?.items[0]
+        assert result.actions[0].id == "copy" && result.icon == "image:${result.id}"
+    }
+}

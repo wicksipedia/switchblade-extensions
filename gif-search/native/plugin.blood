@@ -139,7 +139,11 @@ pub fn on(mut s: State, ev: plugin.Event) needs { plugin.Http, plugin.Timer, plu
             s.body = []
         }
         .Action { id, item_id } => {
-            if id == "settings" {
+            if id == "search" && !s.settings && !s.query.is_empty() && s.search is .None && s.previews.is_empty() {
+                if s.timer is .Some(timer) { plugin.Timer.cancel(timer) }
+                s.error = ""
+                search(mut s)
+            } else if id == "settings" {
                 s.settings = true
             } else if id == "source" && (item_id == "Tenor" || item_id == "GIPHY") {
                 if (try plugin.Store.set_text("source", item_id)) is .Err(_) {
@@ -188,7 +192,7 @@ pub fn draw(s: State) -> plugin.View {
         if s.can_copy_gif { actions.push(plugin.action("copy", "Copy GIF", icon: "doc.on.doc")) }
         actions.push(plugin.action("link", "Copy Link", icon: "link", shortcut: if s.can_copy_gif { "⌘↵" } else { "" }))
         items.push(plugin.grid_item("${preview.id.raw}", title: preview.gif.title.clone(),
-            icon: if preview.ready { "image:${preview.id.raw}" } else { "photo" },
+            icon: "image:${preview.id.raw}",
             actions: actions))
     }
     let empty = if loading {
@@ -198,6 +202,11 @@ pub fn draw(s: State) -> plugin.View {
     } else {
         plugin.empty("No GIFs found", message: "Try different words or change the source in Actions.", icon: "photo")
     }
+    let grid_actions: Vec<plugin.Action> = []
+    if items.is_empty() && !s.query.is_empty() {
+        grid_actions.push(plugin.action("search", "Search", icon: "magnifyingglass"))
+    }
+    grid_actions.push(plugin.action("settings", "GIF Settings", icon: "gearshape"))
     plugin.grid(placeholder: "Search ${s.source}…", columns: 4, items: items, loading: loading, error: s.error.clone(),
-        empty: .Some(empty), actions: [plugin.action("settings", "GIF Settings", icon: "gearshape")])
+        empty: .Some(empty), actions: grid_actions)
 }
